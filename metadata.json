@@ -1,0 +1,6 @@
+{
+  "name": "AI SOC INTELLIGENCE",
+  "description": "Intelligent Security Operations. Real-Time Threat Detection. AI-Powered Defense. Enterprise on-premises AI SOC platform integrating with Wazuh, Splunk, and Microsoft Sentinel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

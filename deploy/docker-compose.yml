@@ -1,0 +1,84 @@
+services:
+  soc-app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: ai-soc-intelligence-app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SOC_SESSION_SECRET: ${SOC_SESSION_SECRET:?Set a 32+ char session secret}
+      SOC_ADMIN_PASSWORD: ${SOC_ADMIN_PASSWORD:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LOCAL_LLM_ENDPOINT: ${LOCAL_LLM_ENDPOINT:-}
+      THREAT_INTEL_PROVIDER_KEY: ${THREAT_INTEL_PROVIDER_KEY:-}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-socadmin}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aisoc}
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - soc_app_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - soc_internal
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-soc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aisoc}
+      POSTGRES_USER: ${POSTGRES_USER:-socadmin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - soc_pg_data:/var/lib/postgresql/data
+      - ./postgres/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-socadmin} -d ${POSTGRES_DB:-aisoc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soc_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: ai-soc-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - soc_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - soc_internal
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: ai-soc-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - soc-app
+    networks:
+      - soc_internal
+
+volumes:
+  soc_app_data:
+  soc_pg_data:
+  soc_redis_data:
+
+networks:
+  soc_internal:
+    driver: bridge
